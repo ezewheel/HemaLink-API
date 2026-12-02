@@ -34,15 +34,13 @@ La cadena de conexión se encuentra en `HemaLink-API/WebAPI/appsettings.json`:
 Host=localhost;Port=5432;Database=DonationsDb;Username=donations_user;Password=password
 ```
 
-Para levantar PostgreSQL con Docker:
+Para levantar PostgreSQL 18 con Docker, desde la carpeta `HemaLink-API`:
 
 ```bash
-docker run --name hemalink-db \
-  -e POSTGRES_DB=DonationsDb \
-  -e POSTGRES_USER=donations_user \
-  -e POSTGRES_PASSWORD=password \
-  -p 5432:5432 -d postgres:16
+docker compose up -d
 ```
+
+El archivo `docker-compose.yml` ya usa las mismas credenciales que la cadena de conexión y guarda los datos en un volumen. Para borrar la base y empezar de cero: `docker compose down -v`.
 
 Si ya tenés PostgreSQL instalado, podés crear la base de datos y el usuario manualmente:
 
