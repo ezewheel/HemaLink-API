@@ -133,7 +133,7 @@ namespace Application
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"Error de SendGrid: {ex.Message}");
+                    Console.WriteLine($"Error sending email: {ex.Message}");
                 }
 
                 return Result<AppointBloodRequestResponseDto>.Ok(response);

@@ -17,25 +17,6 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
-#region HttpClientFactories Configuration
-ApiClientConfiguration sendgridResilienceConfiguration = new()
-{
-    RetryCount = 3,
-    RetryAttemptInSeconds = 2,
-    DurationOfBreakInSeconds = 60,
-    HandledEventsAllowedBeforeBreaking = 5
-};
-
-builder.Services.AddHttpClient(
-    "SendGrid",
-    client =>
-    {
-        client.BaseAddress = new Uri("https://api.sendgrid.com/v3/");
-    })
-    .AddPolicyHandler(PollyResiliencePolicies.GetRetryPolicy(sendgridResilienceConfiguration))
-    .AddPolicyHandler(PollyResiliencePolicies.GetCircuitBreakerPolicy(sendgridResilienceConfiguration));
-
-#endregion
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {

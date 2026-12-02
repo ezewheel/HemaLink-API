@@ -1,52 +1,49 @@
+Ôªøusing Azure;
+using Azure.Communication.Email;
 using Domain.Interfaces;
 using Domain.Models;
 using Microsoft.Extensions.Configuration;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
+using Microsoft.Extensions.Logging;
 
 namespace Infrastructure.Services
 {
     public class EmailService : IEmailService
     {
-        private readonly IHttpClientFactory _httpClientFactory;
-        private readonly string _apiKey;
+        private readonly EmailClient? _emailClient;
+        private readonly string? _senderAddress;
         private readonly IConfiguration _config;
+        private readonly ILogger<EmailService> _logger;
 
-        public EmailService(IHttpClientFactory httpClientFactory, IConfiguration config)
+        public EmailService(IConfiguration config, ILogger<EmailService> logger)
         {
-            _httpClientFactory = httpClientFactory;
-            _apiKey = config["SendGrid:ApiKey"]!;
             _config = config;
+            _logger = logger;
+            _senderAddress = config["Email:SenderAddress"];
+
+            var connectionString = config["Email:ConnectionString"];
+            if (!string.IsNullOrWhiteSpace(connectionString))
+                _emailClient = new EmailClient(connectionString);
         }
 
         private async Task<bool> SendEmailAsync(string toEmail, string subject, string htmlContent)
         {
+            if (_emailClient == null || string.IsNullOrWhiteSpace(_senderAddress))
+            {
+                _logger.LogWarning("Email is not configured (Email:ConnectionString / Email:SenderAddress). Skipping email to {ToEmail}.", toEmail);
+                return false;
+            }
+
             try
             {
-                var client = _httpClientFactory.CreateClient("SendGrid");
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
+                var message = new EmailMessage(_senderAddress, toEmail, new EmailContent(subject) { Html = htmlContent });
 
-                var senderEmail = _config["SendGrid:SenderEmail"];
-                var emailData = new
-                {
-                    personalizations = new[] { new { to = new[] { new { email = toEmail } } } },
-                    from = new { email = senderEmail, name = "HemaLink" },
-                    subject,
-                    content = new[] { new { type = "text/html", value = htmlContent } }
-                };
-
-                var response = await client.PostAsJsonAsync("mail/send", emailData);
-                if (!response.IsSuccessStatusCode)
-                {
-                    var errorDetails = await response.Content.ReadAsStringAsync();
-                    Console.WriteLine($"ERROR DETAIL: {errorDetails}");
-                }
-
-                return response.IsSuccessStatusCode;
+                // WaitUntil.Started: vuelve cuando Azure acepta el env√≠o, sin esperar la entrega.
+                await _emailClient.SendAsync(WaitUntil.Started, message);
+                return true;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error crÌtico en SendEmailAsync: {ex.Message}");
+                _logger.LogError(ex, "Error sending email to {ToEmail}.", toEmail);
                 return false;
             }
         }
@@ -110,7 +107,7 @@ namespace Infrastructure.Services
                 </p>
                 <a style='color:#555;' href='{cancelUrl}' clicktracking='off'>Cancelar reserva</a>";
 
-            return await SendEmailAsync(toEmail, "ConfirmaciÛn de tu reserva de donaciÛn", ApplyEmailLayout(body));
+            return await SendEmailAsync(toEmail, "Confirmaci√≥n de tu reserva de donaci√≥n", ApplyEmailLayout(body));
         }
 
         public async Task<bool> SendCancellationEmailAsync(string toEmail, string donorName, string hospitalName, string hospitalAddress, DateTime date)
@@ -118,7 +115,7 @@ namespace Infrastructure.Services
             var body = $@"
                 <p style='font-size: 16px;'>Hola, <strong>{donorName}</strong>,</p>
                 
-                <p style='font-size: 16px;'>Te informamos que {hospitalName} decidiÛ dar de baja la siguiente campaÒa de donaciÛn:</p>
+                <p style='font-size: 16px;'>Te informamos que {hospitalName} decidi√≥ dar de baja la siguiente campa√±a de donaci√≥n:</p>
 
                 <div class='info-card' style='background-color: #ffffff; border-left: 4px solid #d32f2f; border-right: 1px solid #e0e0e0; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; padding: 20px; margin: 25px 0; border-radius: 4px;'>
                     <p style='margin: 0 0 10px 0; font-size: 15px;'>
@@ -130,14 +127,14 @@ namespace Infrastructure.Services
                     </p>
                 </div>
 
-                <p style='font-size: 16px;'>Ya no ser· necesario que te presentes en el lugar en la fecha establecida.</p>
+                <p style='font-size: 16px;'>Ya no ser√° necesario que te presentes en el lugar en la fecha establecida.</p>
 
                 <p style='font-size: 16px; margin-top: 30px;'>
                     Pedimos disculpas por cualquier molestia ocasionada,<br>
                     Equipo de HemaLink
                 </p>";
 
-            return await SendEmailAsync(toEmail, "NotificaciÛn sobre cancelaciÛn de donaciÛn", ApplyEmailLayout(body));
+            return await SendEmailAsync(toEmail, "Notificaci√≥n sobre cancelaci√≥n de donaci√≥n", ApplyEmailLayout(body));
         }
 
         public async Task<bool> SendAcceptingNotificationEmailAsync(Requester requester)
@@ -145,12 +142,12 @@ namespace Infrastructure.Services
             var body = $@"
                 <p style='font-size: 16px;'><strong>{requester.Name}</strong>,</p>
 
-                <p style='font-size: 16px;'>Nos complace informarte que tu cuenta de HemaLink ha sido aceptada. Puedes iniciar sesiÛn y comenzar a crear colectas de sangre.</p>
+                <p style='font-size: 16px;'>Nos complace informarte que tu cuenta de HemaLink ha sido aceptada. Puedes iniciar sesi√≥n y comenzar a crear colectas de sangre.</p>
                 <p style='font-size: 16px;'>
                     Gracias por confiar en nosotros,<br>
                     Equipo de HemaLink
                 </p>";
-            return await SendEmailAsync(requester.Email, "NotificaciÛn de aceptaciÛn de solicitud", ApplyEmailLayout(body));
+            return await SendEmailAsync(requester.Email, "Notificaci√≥n de aceptaci√≥n de solicitud", ApplyEmailLayout(body));
 
         }
         public async Task<bool> SendRejectingNotificationEmailAsync(Requester requester)
@@ -164,7 +161,7 @@ namespace Infrastructure.Services
                     Gracias por confiar en nosotros,<br>
                     Equipo de HemaLink
                 </p>";
-            return await SendEmailAsync(requester.Email, "NotificaciÛn de rechazo de solicitud", ApplyEmailLayout(body));
+            return await SendEmailAsync(requester.Email, "Notificaci√≥n de rechazo de solicitud", ApplyEmailLayout(body));
         }
     }
 }

@@ -53,15 +53,18 @@ CREATE DATABASE DonationsDb OWNER donations_user;
 
 La clave para firmar los tokens JWT (`Authentication:SecretForKey`) no está en `appsettings.json`. En desarrollo se usa la de `appsettings.Development.json`, y en producción se configura como variable de entorno (`Authentication__SecretForKey`), con al menos 32 caracteres. Si falta, la API no arranca.
 
-El archivo `appsettings.json` contiene un valor de ejemplo para el correo remitente.
-
-Para habilitar el envío de correos mediante SendGrid, configurar la API key desde la carpeta `HemaLink-API`:
+Los correos se envían con Azure Communication Services Email. Para habilitarlos en local, configurar la connection string del recurso de Communication Services y la dirección remitente (la `MailFrom` del dominio conectado) desde la carpeta `HemaLink-API`:
 
 ```bash
-dotnet user-secrets set "SendGrid:ApiKey" "TU_API_KEY_DE_SENDGRID" --project WebAPI
+dotnet user-secrets set "Email:ConnectionString" "endpoint=https://...;accesskey=..." --project WebAPI
+dotnet user-secrets set "Email:SenderAddress" "DoNotReply@xxxx.azurecomm.net" --project WebAPI
 ```
 
-Sin esta configuración, la API inicia normalmente, pero no se pueden enviar correos de confirmación, cancelación o actualización de solicitudes.
+En producción se configuran como variables de entorno (`Email__ConnectionString` y `Email__SenderAddress`).
+
+Sin esta configuración, la API inicia normalmente, pero no se envían los correos de confirmación, cancelación o actualización de solicitudes.
+
+`Frontend:BaseUrl` es la URL del frontend que se usa en el enlace para cancelar un turno. En desarrollo apunta a `http://localhost:5173`.
 
 #### Migraciones y arranque
 
@@ -162,7 +165,7 @@ La variable `VITE_API_URL` se configura en el workflow del frontend.
 - PostgreSQL
 - Entity Framework Core
 - JWT y BCrypt
-- SendGrid
+- Azure Communication Services Email
 - Polly
 - Swagger
 - React 19
