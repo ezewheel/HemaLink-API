@@ -24,10 +24,10 @@ jobs:
           dotnet-version: '10.x'
 
       - name: Build with dotnet
-        run: dotnet build --configuration Release
+        run: dotnet build WebAPI/WebAPI.csproj --configuration Release
 
       - name: dotnet publish
-        run: dotnet publish -c Release -o ${{env.DOTNET_ROOT}}/myapp
+        run: dotnet publish WebAPI/WebAPI.csproj -c Release -o ${{env.DOTNET_ROOT}}/myapp
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
@@ -62,4 +62,21 @@ jobs:
           app-name: 'hemalink-api'
           slot-name: 'Production'
           package: .
+
+      # /api/Health devuelve 503 si la API no llega a la base. El plan F1 puede tardar en arrancar, por eso los reintentos.
+      - name: Health check
+        env:
+          HEALTH_URL: ${{ steps.deploy-to-webapp.outputs.webapp-url }}/api/Health
+        run: |
+          for attempt in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 30 "$HEALTH_URL"; then
+              echo
+              echo "API healthy after $attempt attempt(s)."
+              exit 0
+            fi
+            echo "Attempt $attempt failed, retrying in 15 s..."
+            sleep 15
+          done
+          echo "::error::Health check failed: $HEALTH_URL"
+          exit 1
           

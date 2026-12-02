@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Infrastructure;
+using Microsoft.AspNetCore.Mvc;
 
 namespace WebAPI.Controllers
 {
@@ -6,10 +7,33 @@ namespace WebAPI.Controllers
     [ApiController]
     public class HealthController : ControllerBase
     {
-        [HttpGet]
-        public IActionResult Get()
+        private readonly DonationsDbContext _dbContext;
+
+        public HealthController(DonationsDbContext dbContext)
         {
-            return Ok(new { status = "Healthy", timestamp = DateTime.UtcNow });
+            _dbContext = dbContext;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> Get()
+        {
+            bool databaseReachable;
+            try
+            {
+                databaseReachable = await _dbContext.Database.CanConnectAsync();
+            }
+            catch (Exception)
+            {
+                databaseReachable = false;
+            }
+
+            if (!databaseReachable)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                    new { status = "Unhealthy", database = "Unreachable", timestamp = DateTime.UtcNow });
+            }
+
+            return Ok(new { status = "Healthy", database = "Reachable", timestamp = DateTime.UtcNow });
         }
     }
 }
