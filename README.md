@@ -84,17 +84,18 @@ Swagger está disponible en el entorno Development.
 
 #### Usuarios de prueba
 
-Las migraciones cargan datos iniciales para probar el sistema, incluyendo usuarios, hospitales, donantes, campañas y turnos.
+Las migraciones solo crean las tablas. Los datos demo (cuentas, hospitales, donantes, campañas y turnos) los carga la API al arrancar, cuando `DemoData:Enabled` es `true`. En Development está activado por defecto en `appsettings.Development.json`, y en producción se activa con la variable de entorno `DemoData__Enabled=true`.
 
-Algunas cuentas disponibles:
+Las fechas de las campañas son relativas al momento de la carga, así que siempre hay campañas abiertas. Los datos se regeneran cada 24 horas: **eso borra todos los datos de la base**, incluidos los que se hayan creado desde la app.
+
+Cuentas demo, todas con la contraseña `Demo1234!`:
 
 | Email | Rol |
 | --- | --- |
 | `admin@example.com` | Administrador |
 | `mod@example.com` | Moderador |
 | `heca@example.com` | Solicitante aprobado |
-
-La contraseña de las cuentas de prueba es `string`.
+| `centenario@example.com` | Solicitante pendiente de aprobación (no puede iniciar sesión hasta que lo aprueben) |
 
 #### Autenticación
 

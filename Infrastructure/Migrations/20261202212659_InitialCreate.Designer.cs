@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Infrastructure.Migrations
 {
     [DbContext(typeof(DonationsDbContext))]
-    [Migration("20260222055244_InitialCreate")]
+    [Migration("20261202212659_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -77,8 +77,15 @@ namespace Infrastructure.Migrations
                     b.Property<int>("BloodRequestId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("CancellationToken")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<int>("DonorId")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("IsCancelled")
+                        .HasColumnType("boolean");
 
                     b.HasKey("Id");
 
@@ -149,15 +156,22 @@ namespace Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Donors");
+                });
 
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Email = "gabriel@mail.com",
-                            Name = "Gabriel",
-                            Phone = "1234567890123"
-                        });
+            modelBuilder.Entity("Infrastructure.DemoData.DemoDataSeed", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("SeededAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DemoDataSeeds");
                 });
 
             modelBuilder.Entity("Domain.Models.Requester", b =>
@@ -168,18 +182,6 @@ namespace Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasDiscriminator().HasValue("Requester");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 3,
-                            Email = "gruppesechs@mail.com",
-                            IsActive = true,
-                            Name = "Gruppe Sechs",
-                            Password = "$2a$11$ZrMDTCzm3KyDIHw6pJtPWeN3/29y1HQAdHVzuQSu0bTr1WvQPxGb2",
-                            Role = "Requester",
-                            AdmissionStatus = 1
-                        });
                 });
 
             modelBuilder.Entity("Domain.Models.Staff", b =>
@@ -187,26 +189,6 @@ namespace Infrastructure.Migrations
                     b.HasBaseType("Domain.Models.Account");
 
                     b.HasDiscriminator().HasValue("Staff");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Email = "admin",
-                            IsActive = true,
-                            Name = "admin",
-                            Password = "$2a$11$0AN2D9itwF2iKuDleIBj4e1i47isByucMPBmshyIxz/ksfHDOzhb2",
-                            Role = "Admin"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Email = "mod",
-                            IsActive = true,
-                            Name = "mod",
-                            Password = "$2a$11$u1RBYJlBcGFlDhd47jTgNuwGU8/lSFtzTvTrqS3u2msBv.oZbCLNS",
-                            Role = "Moderator"
-                        });
                 });
 
             modelBuilder.Entity("Domain.Models.Appointment", b =>

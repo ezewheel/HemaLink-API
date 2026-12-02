@@ -5,6 +5,7 @@ using Domain.Interfaces.Repositories;
 using Domain.Models;
 using Infrastructure;
 using Infrastructure.BackgroundServices;
+using Infrastructure.DemoData;
 using Infrastructure.Repositories;
 using Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,10 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IModeratorService, ModeratorService>();
 builder.Services.AddScoped<IRequesterRepository, RequesterRepository>();
 builder.Services.AddHostedService<BloodRequestExpirationWorker>();
+if (builder.Configuration.GetValue<bool>("DemoData:Enabled"))
+{
+    builder.Services.AddHostedService<DemoDataSeeder>();
+}
 #endregion
 
 builder.Services.AddDbContext<DonationsDbContext>(options =>

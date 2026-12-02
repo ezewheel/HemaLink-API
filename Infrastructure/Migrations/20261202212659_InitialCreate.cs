@@ -4,8 +4,6 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-#pragma warning disable CA1814 // Prefer jagged arrays over multidimensional
-
 namespace Infrastructure.Migrations
 {
     /// <inheritdoc />
@@ -31,6 +29,19 @@ namespace Infrastructure.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Accounts", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "DemoDataSeeds",
+                columns: table => new
+                {
+                    Id = table.Column<int>(type: "integer", nullable: false)
+                        .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                    SeededAt = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DemoDataSeeds", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -80,7 +91,9 @@ namespace Infrastructure.Migrations
                     Id = table.Column<int>(type: "integer", nullable: false)
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     BloodRequestId = table.Column<int>(type: "integer", nullable: false),
-                    DonorId = table.Column<int>(type: "integer", nullable: false)
+                    DonorId = table.Column<int>(type: "integer", nullable: false),
+                    CancellationToken = table.Column<string>(type: "text", nullable: false),
+                    IsCancelled = table.Column<bool>(type: "boolean", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -98,25 +111,6 @@ namespace Infrastructure.Migrations
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
-
-            migrationBuilder.InsertData(
-                table: "Accounts",
-                columns: new[] { "Id", "AccountType", "Email", "IsActive", "Name", "Password", "Role" },
-                values: new object[,]
-                {
-                    { 1, "Staff", "admin", true, "admin", "$2a$11$0AN2D9itwF2iKuDleIBj4e1i47isByucMPBmshyIxz/ksfHDOzhb2", "Admin" },
-                    { 2, "Staff", "mod", true, "mod", "$2a$11$u1RBYJlBcGFlDhd47jTgNuwGU8/lSFtzTvTrqS3u2msBv.oZbCLNS", "Moderator" }
-                });
-
-            migrationBuilder.InsertData(
-                table: "Accounts",
-                columns: new[] { "Id", "AccountType", "AdmissionStatus", "Email", "IsActive", "Name", "Password", "Role" },
-                values: new object[] { 3, "Requester", 1, "gruppesechs@mail.com", true, "Gruppe Sechs", "$2a$11$ZrMDTCzm3KyDIHw6pJtPWeN3/29y1HQAdHVzuQSu0bTr1WvQPxGb2", "Requester" });
-
-            migrationBuilder.InsertData(
-                table: "Donors",
-                columns: new[] { "Id", "Email", "Name", "Phone" },
-                values: new object[] { 1, "gabriel@mail.com", "Gabriel", "1234567890123" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_Appointments_BloodRequestId",
@@ -139,6 +133,9 @@ namespace Infrastructure.Migrations
         {
             migrationBuilder.DropTable(
                 name: "Appointments");
+
+            migrationBuilder.DropTable(
+                name: "DemoDataSeeds");
 
             migrationBuilder.DropTable(
                 name: "BloodRequests");
