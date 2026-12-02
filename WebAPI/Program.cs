@@ -117,13 +117,16 @@ builder.Services.AddAuthorization(options =>
         policy.RequireRole("Admin"));
 });
 
+var allowedOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(
         name: "AllowOrigin",
         builder =>
         {
-            builder.WithOrigins("https://lively-stone-0a3327e0f.1.azurestaticapps.net")
+            builder.WithOrigins(allowedOrigins)
                    .AllowAnyMethod()
                    .AllowAnyHeader();
         });
@@ -140,11 +143,11 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseCors("AllowOrigin");
+
 app.UseAuthentication();
 
 app.UseAuthorization();
-
-app.UseCors("AllowOrigin");
 
 app.MapControllers();
 

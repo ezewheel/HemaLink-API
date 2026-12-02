@@ -108,9 +108,7 @@ Desde Swagger se puede ingresar el token utilizando el esquema de autorización 
 
 #### CORS
 
-La configuración actual permite únicamente el dominio de producción.
-
-Para ejecutar el frontend localmente, agregar `http://localhost:5173` a la lista de orígenes permitidos en `HemaLink-API/WebAPI/Program.cs`, dentro de `builder.WithOrigins(...)`.
+Los orígenes permitidos se leen de `Cors:AllowedOrigins`, separados por comas. En desarrollo, `appsettings.Development.json` ya permite `http://localhost:5173`. En producción se configura como variable de entorno (`Cors__AllowedOrigins`) con el dominio del frontend, sin `/` al final.
 
 ### Frontend
 
