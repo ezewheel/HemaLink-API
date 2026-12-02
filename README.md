@@ -6,12 +6,12 @@ Permite publicar y buscar campañas de donación, reservar turnos y gestionar so
 
 El proyecto está dividido en dos repositorios:
 
-- **HemaLink-API:** backend desarrollado con ASP.NET Core 8, C# y PostgreSQL.
+- **HemaLink-API:** backend desarrollado con ASP.NET Core 10, C# y PostgreSQL.
 - **HemaLink-Web:** frontend desarrollado con React 19 y Vite.
 
 ## Requisitos
 
-- [.NET SDK 8](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET SDK 10](https://dotnet.microsoft.com/download/dotnet/10.0)
 - PostgreSQL o Docker
 - Node.js y npm
 - `dotnet-ef` para inicializar la base de datos
@@ -19,7 +19,7 @@ El proyecto está dividido en dos repositorios:
 Instalar `dotnet-ef`:
 
 ```bash
-dotnet tool install --global dotnet-ef --version 8.0.19
+dotnet tool install --global dotnet-ef --version 10.0.15
 ```
 
 ## Instalación y ejecución
@@ -157,7 +157,7 @@ La variable `VITE_API_URL` se configura en el workflow del frontend.
 ## Tecnologías
 
 - C#
-- .NET 8
+- .NET 10
 - ASP.NET Core Web API
 - PostgreSQL
 - Entity Framework Core
