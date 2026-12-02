@@ -51,7 +51,9 @@ CREATE DATABASE DonationsDb OWNER donations_user;
 
 #### Configuración
 
-El archivo `appsettings.json` contiene valores de ejemplo para JWT y el correo remitente.
+La clave para firmar los tokens JWT (`Authentication:SecretForKey`) no está en `appsettings.json`. En desarrollo se usa la de `appsettings.Development.json`, y en producción se configura como variable de entorno (`Authentication__SecretForKey`), con al menos 32 caracteres. Si falta, la API no arranca.
+
+El archivo `appsettings.json` contiene un valor de ejemplo para el correo remitente.
 
 Para habilitar el envío de correos mediante SendGrid, configurar la API key desde la carpeta `HemaLink-API`:
 

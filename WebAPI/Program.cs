@@ -86,6 +86,13 @@ builder.Services.AddSwaggerGen(setupAction =>
 });
 
 
+var jwtSecretKey = builder.Configuration["Authentication:SecretForKey"];
+if (string.IsNullOrWhiteSpace(jwtSecretKey) || Encoding.ASCII.GetByteCount(jwtSecretKey) < 32)
+{
+    throw new InvalidOperationException(
+        "Authentication:SecretForKey must be configured with at least 32 characters.");
+}
+
 builder.Services.AddAuthentication("Bearer")
     .AddJwtBearer(options =>
     {
@@ -96,7 +103,7 @@ builder.Services.AddAuthentication("Bearer")
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Authentication:Issuer"],
             ValidAudience = builder.Configuration["Authentication:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(builder.Configuration["Authentication:SecretForKey"]!))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(jwtSecretKey))
         };
     }
 );
