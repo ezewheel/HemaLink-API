@@ -15,7 +15,7 @@ namespace Infrastructure.Repositories
         public async Task<bool> ExistsAsync(int donorId, int bloodRequestId)
         {
             return await _dbContext.Set<Appointment>()
-                .AnyAsync(a => a.DonorId == donorId && a.BloodRequestId == bloodRequestId);
+                .AnyAsync(a => a.DonorId == donorId && a.BloodRequestId == bloodRequestId && !a.IsCancelled);
         }
     }
 }
