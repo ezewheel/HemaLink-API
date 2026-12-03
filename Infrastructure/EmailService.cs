@@ -4,6 +4,7 @@ using Domain.Interfaces;
 using Domain.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using System.Net;
 
 namespace Infrastructure.Services
 {
@@ -84,16 +85,16 @@ namespace Infrastructure.Services
             var cancelUrl = $"{_config["Frontend:BaseUrl"]}/donation-cancelation/{bloodRequestId}/{cancellationToken}";
 
             var body = $@"
-                <p style='font-size: 16px;'>Hola, <strong>{donorName}</strong>,</p>
+                <p style='font-size: 16px;'>Hola, <strong>{WebUtility.HtmlEncode(donorName)}</strong>,</p>
                 
                 <p style='font-size: 16px;'>Tu reserva ha sido confirmada.</p>
 
                 <div class='info-card' style='background-color: #ffffff; border-left: 4px solid #d32f2f; border-right: 1px solid #e0e0e0; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; padding: 20px; margin: 25px 0; border-radius: 4px;'>
                     <p style='margin: 0 0 10px 0; font-size: 15px;'>
-                        <strong style='color: #555;'>Solicitante:</strong> {hospitalName}
+                        <strong style='color: #555;'>Solicitante:</strong> {WebUtility.HtmlEncode(hospitalName)}
                     </p>
                     <p style='margin: 0 0 10px 0; font-size: 15px;'>
-                        <strong style='color: #555;'>Lugar:</strong> {hospitalAddress}
+                        <strong style='color: #555;'>Lugar:</strong> {WebUtility.HtmlEncode(hospitalAddress)}
                     </p>
                     <p style='margin: 0; font-size: 15px;'>
                         <strong style='color: #555;'>Fecha:</strong> {date:dd/MM/yyyy} &nbsp;&nbsp; 
@@ -113,13 +114,13 @@ namespace Infrastructure.Services
         public async Task<bool> SendCancellationEmailAsync(string toEmail, string donorName, string hospitalName, string hospitalAddress, DateTime date)
         {
             var body = $@"
-                <p style='font-size: 16px;'>Hola, <strong>{donorName}</strong>,</p>
+                <p style='font-size: 16px;'>Hola, <strong>{WebUtility.HtmlEncode(donorName)}</strong>,</p>
                 
-                <p style='font-size: 16px;'>Te informamos que {hospitalName} decidió dar de baja la siguiente campaña de donación:</p>
+                <p style='font-size: 16px;'>Te informamos que {WebUtility.HtmlEncode(hospitalName)} decidió dar de baja la siguiente campaña de donación:</p>
 
                 <div class='info-card' style='background-color: #ffffff; border-left: 4px solid #d32f2f; border-right: 1px solid #e0e0e0; border-top: 1px solid #e0e0e0; border-bottom: 1px solid #e0e0e0; padding: 20px; margin: 25px 0; border-radius: 4px;'>
                     <p style='margin: 0 0 10px 0; font-size: 15px;'>
-                        <strong style='color: #555;'>Lugar:</strong> {hospitalAddress}
+                        <strong style='color: #555;'>Lugar:</strong> {WebUtility.HtmlEncode(hospitalAddress)}
                     </p>
                     <p style='margin: 0; font-size: 15px;'>
                         <strong style='color: #555;'>Fecha:</strong> {date:dd/MM/yyyy} &nbsp;&nbsp; 
@@ -140,7 +141,7 @@ namespace Infrastructure.Services
         public async Task<bool> SendAcceptingNotificationEmailAsync(Requester requester)
         {
             var body = $@"
-                <p style='font-size: 16px;'><strong>{requester.Name}</strong>,</p>
+                <p style='font-size: 16px;'><strong>{WebUtility.HtmlEncode(requester.Name)}</strong>,</p>
 
                 <p style='font-size: 16px;'>Nos complace informarte que tu cuenta de HemaLink ha sido aceptada. Puedes iniciar sesión y comenzar a crear colectas de sangre.</p>
                 <p style='font-size: 16px;'>
@@ -153,7 +154,7 @@ namespace Infrastructure.Services
         public async Task<bool> SendRejectingNotificationEmailAsync(Requester requester)
         {
             var body = $@"
-                <p style='font-size: 16px;'><strong>{requester.Name}</strong>,</p>
+                <p style='font-size: 16px;'><strong>{WebUtility.HtmlEncode(requester.Name)}</strong>,</p>
 
                 <p style='font-size: 16px;'>Lamentamos informarte que tu cuenta de HemaLink ha sido rechazada.</p>
                 <p style='font-size: 16px;'>Si crees que se trata de un error, no dudes en contactarnos.</p>
