@@ -194,21 +194,15 @@ namespace Application
 
         public async Task MarkExpiredRequestsAsync()
         {
-            var now = DateTime.UtcNow;
-
-            var allOpenRequests = await _requestRepository.GetAllAsync();
-
-            var expiredRequests = allOpenRequests
-                .Where(r => r.RequestDate < now)
-                .ToList();
+            var expiredRequests = await _requestRepository.GetExpirableAsync();
 
             if (expiredRequests.Any())
             {
                 foreach (var request in expiredRequests)
                 {
                     request.RequestStatus = RequestStatus.Expired;
-                    await _requestRepository.UpdateAsync(request);
                 }
+                await _requestRepository.UpdateRangeAsync(expiredRequests);
             }
         }
     }
