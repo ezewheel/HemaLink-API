@@ -92,12 +92,13 @@ namespace Application
             if (!bypassOwnerCheck && existingRequest.RequesterId != requesterId)
                 return Result<BloodRequestResponseDto>.Fail("Unauthorized to update this blood request.");
 
+            int bookedUnits = existingRequest.TargetUnits - existingRequest.RemainingUnits;
+            if (bloodRequest.TargetUnits < bookedUnits)
+                return Result<BloodRequestResponseDto>.Fail($"Target units cannot be lower than the number of registered donors ({bookedUnits}).");
+
             existingRequest.BloodTypesNeeded = bloodRequest.BloodTypesNeeded?.ToList();
-            if (existingRequest.TargetUnits < bloodRequest.TargetUnits)
-            {
-                existingRequest.RequestStatus = RequestStatus.Open;
-                existingRequest.RemainingUnits += (bloodRequest.TargetUnits - existingRequest.TargetUnits);
-            }
+            existingRequest.RemainingUnits = bloodRequest.TargetUnits - bookedUnits;
+            existingRequest.RequestStatus = existingRequest.RemainingUnits == 0 ? RequestStatus.Completed : RequestStatus.Open;
             existingRequest.TargetUnits = bloodRequest.TargetUnits;
             if (existingRequest.RequestStatus == RequestStatus.Expired && bloodRequest.RequestDate > DateTime.UtcNow)
                 existingRequest.RequestStatus = RequestStatus.Open;
