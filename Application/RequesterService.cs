@@ -134,6 +134,7 @@ namespace Application
 
             BloodRequest requestWithDonors = (await _requestRepository.GetByIdWithDonorsAndRequesterAsync(requestId))!;
             var emailTasks = requestWithDonors.Appointments
+                .Where(a => !a.IsCancelled)
                 .Select(a => _emailService.SendCancellationEmailAsync(
                     a.Donor.Email,
                     a.Donor.Name,

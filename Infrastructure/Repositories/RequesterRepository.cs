@@ -22,6 +22,7 @@ namespace Infrastructure.Repositories
             return await _dbContext.BloodRequests
                 .Where(br => br.RequesterId == requesterId)
                 .SelectMany(br => br.Appointments)
+                .Where(a => !a.IsCancelled)
                 .Select(a => a.Donor)
                 .Distinct()
                 .ToListAsync();
