@@ -150,7 +150,7 @@ namespace Application
             BloodRequest? bloodRequest = await _bloodRequestRepository.GetByIdWithDonorsAndRequesterAsync(requestId);
             if (bloodRequest == null)
                 return Result<bool>.Fail("Blood request not found.");
-            if (bloodRequest.RequestStatus != RequestStatus.Open)
+            if (bloodRequest.RequestStatus != RequestStatus.Open && bloodRequest.RequestStatus != RequestStatus.Completed)
                 return Result<bool>.Fail("Blood request is not active.");
 
             Appointment? appointment = bloodRequest.Appointments.FirstOrDefault(ap => ap.CancellationToken == cancellationToken);
