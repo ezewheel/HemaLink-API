@@ -66,6 +66,9 @@ namespace Application
 
             try
             {
+                // Antes de buscar al donante: evita el sobrecupo y las reservas duplicadas por doble clic.
+                await _bloodRequestRepository.LockForUpdateAsync(appointBloodRequestDto.BloodRequestId);
+
                 Donor? donor = await _donorRepository.GetByEmailAsync(appointBloodRequestDto.DonorEmail);
 
                 if (donor == null)

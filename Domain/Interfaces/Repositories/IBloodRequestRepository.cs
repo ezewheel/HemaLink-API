@@ -12,6 +12,7 @@ namespace Domain.Interfaces.Repositories
         Task<List<BloodRequest>> GetActiveByBloodTypeAsync(List<BloodType> bloodTypes);
         Task<List<BloodRequest>> GetByRequesterIdAsync(int requesterId, List<RequestStatus> statuses);
         Task<int> ExpireOverdueAsync();
+        Task LockForUpdateAsync(int id);
         Task<List<BloodRequest>> GetByStatusAsync(RequestStatus status);
     }
 }

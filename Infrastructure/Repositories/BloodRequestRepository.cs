@@ -81,6 +81,14 @@ namespace Infrastructure.Repositories
                 .ExecuteUpdateAsync(setters => setters.SetProperty(br => br.RequestStatus, RequestStatus.Expired));
         }
 
+        // Bloquea la fila de la campaña hasta el fin de la transacción: las reservas de una misma
+        // campaña se hacen de a una, y cada una ve los cupos y donantes que guardó la anterior.
+        public async Task LockForUpdateAsync(int id)
+        {
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"BloodRequests\" WHERE \"Id\" = {id} FOR UPDATE");
+        }
+
         public async Task<List<BloodRequest>> GetByStatusAsync(RequestStatus status)
         {
             return await _dbContext.Set<BloodRequest>()
