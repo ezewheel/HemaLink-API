@@ -90,6 +90,10 @@ namespace Application
             {
                 return Result<BloodRequestResponseDto>.Fail("Account is not a requester");
             }
+            if (account is not Requester { AdmissionStatus: AdmissionStatus.Accepted })
+            {
+                return Result<BloodRequestResponseDto>.Fail("Requester has not been accepted");
+            }
             return await _requesterService.AddBloodRequestAsync(bloodRequest, id);
         }
 

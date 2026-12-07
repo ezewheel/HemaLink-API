@@ -71,17 +71,22 @@ namespace Infrastructure.Repositories
                 .FirstOrDefaultAsync(br => br.Id == id);
         }
 
-        public async Task<List<BloodRequest>> GetExpirableAsync()
+        // Un solo UPDATE que cambia nada más el estado: no carga entidades, así que no puede
+        // pisar filas que otro proceso (por ejemplo, el seeder de datos demo) reescribió en el medio.
+        public async Task<int> ExpireOverdueAsync()
         {
+            DateTime now = DateTime.UtcNow;
             return await _dbContext.Set<BloodRequest>()
-                .Where(br => br.RequestStatus == RequestStatus.Open && br.RequestDate < DateTime.UtcNow)
-                .ToListAsync();
+                .Where(br => br.RequestStatus == RequestStatus.Open && br.RequestDate < now)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(br => br.RequestStatus, RequestStatus.Expired));
         }
 
-        public async Task UpdateRangeAsync(List<BloodRequest> requests)
+        // Bloquea la fila de la campaña hasta el fin de la transacción: las reservas de una misma
+        // campaña se hacen de a una, y cada una ve los cupos y donantes que guardó la anterior.
+        public async Task LockForUpdateAsync(int id)
         {
-            _dbContext.Set<BloodRequest>().UpdateRange(requests);
-            await _dbContext.SaveChangesAsync();
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"BloodRequests\" WHERE \"Id\" = {id} FOR UPDATE");
         }
 
         public async Task<List<BloodRequest>> GetByStatusAsync(RequestStatus status)

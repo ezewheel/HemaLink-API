@@ -4,6 +4,7 @@ using Application.Models.Requests;
 using Application.Models.Responses;
 using Domain.Models.Enums;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace WebAPI.Controllers
 {
@@ -30,6 +31,7 @@ namespace WebAPI.Controllers
         }
 
         [HttpPost("blood-requests")]
+        [EnableRateLimiting("public-booking")]
         public async Task<IActionResult> AppointBloodRequest([FromBody] AppointBloodRequestRequestDto appointBloodRequestDto)
         {
             Result<AppointBloodRequestResponseDto> result = await _requestService.AppointBloodRequestAsync(appointBloodRequestDto);

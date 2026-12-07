@@ -14,7 +14,7 @@ namespace Infrastructure.Repositories
 
         public async Task<List<Requester>> GetPendingAsync()
         {
-            return await _dbContext.Requesters.Where(r => r.AdmissionStatus == AdmissionStatus.Pending).ToListAsync();
+            return await _dbContext.Requesters.Where(r => r.IsActive && r.AdmissionStatus == AdmissionStatus.Pending).ToListAsync();
         }
 
         public async Task<List<Donor>> GetDonorsByRequesterIdAsync(int requesterId)
@@ -22,6 +22,7 @@ namespace Infrastructure.Repositories
             return await _dbContext.BloodRequests
                 .Where(br => br.RequesterId == requesterId)
                 .SelectMany(br => br.Appointments)
+                .Where(a => !a.IsCancelled)
                 .Select(a => a.Donor)
                 .Distinct()
                 .ToListAsync();

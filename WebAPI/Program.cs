@@ -1,5 +1,6 @@
 using Application;
 using Application.Interfaces;
+using Application.Models;
 using Domain.Interfaces;
 using Domain.Interfaces.Repositories;
 using Domain.Models;
@@ -8,10 +9,13 @@ using Infrastructure.BackgroundServices;
 using Infrastructure.DemoData;
 using Infrastructure.Repositories;
 using Infrastructure.Services;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -40,6 +44,9 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IModeratorService, ModeratorService>();
 builder.Services.AddScoped<IRequesterRepository, RequesterRepository>();
 builder.Services.AddHostedService<BloodRequestExpirationWorker>();
+builder.Services.AddSingleton<EmailQueue>();
+builder.Services.AddSingleton<IEmailQueue>(serviceProvider => serviceProvider.GetRequiredService<EmailQueue>());
+builder.Services.AddHostedService<EmailQueueWorker>();
 if (builder.Configuration.GetValue<bool>("DemoData:Enabled"))
 {
     builder.Services.AddHostedService<DemoDataSeeder>();
@@ -118,7 +125,43 @@ builder.Services.AddCors(options =>
         });
 });
 
+// App Service termina la conexión en su balanceador: la IP real del cliente llega en X-Forwarded-For.
+// Con ForwardLimit = 1 (el valor por defecto) se toma solo la última IP, la que agrega Azure.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// La reserva es pública y manda un email a la dirección que se ingresa: se limita por IP.
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("public-booking", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(10),
+                QueueLimit = 0
+            }));
+
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+            context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString();
+
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            ResponseDto<bool>.Fail("Too many booking attempts. Please try again in a few minutes."),
+            cancellationToken);
+    };
+});
+
 var app = builder.Build();
+
+app.UseForwardedHeaders();
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
@@ -130,6 +173,8 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseCors("AllowOrigin");
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 
