@@ -17,20 +17,20 @@ namespace Application
         private readonly IBloodRequestRepository _bloodRequestRepository;
         private readonly IAppointmentRepository _appointmentRepository;
         private readonly IUnitOfWork _unitOfWork;
-        private readonly IEmailService _emailService;
+        private readonly IEmailQueue _emailQueue;
         public RequestService(IBloodRequestRepository requestRepository,
                                 IDonorRepository donorRepository,
                                 IBloodRequestRepository bloodRequestRepository,
                                 IAppointmentRepository appointmentRepository,
                                 IUnitOfWork unitOfWork,
-                                IEmailService emailService)
+                                IEmailQueue emailQueue)
         {
             _requestRepository = requestRepository;
             _donorRepository = donorRepository;
             _bloodRequestRepository = bloodRequestRepository;
             _appointmentRepository = appointmentRepository;
             _unitOfWork = unitOfWork;
-            _emailService = emailService;
+            _emailQueue = emailQueue;
         }
 
         public async Task<Result<List<BloodRequestResponseDto>>> GetOpenRequestsAsync(List<BloodType> bloodTypes)
@@ -122,22 +122,17 @@ namespace Application
                     DonorPhone = donor.Phone,
                 };
 
-                try
-                {
-                    await _emailService.SendReservationEmailAsync(
-                        donor.Email,
-                        donor.Name,
-                        bloodRequest.Requester.Name,
-                        bloodRequest.Address,
-                        bloodRequest.RequestDate,
-                        bloodRequest.Id,
-                        appointment.CancellationToken!
-                        );
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine($"Error sending email: {ex.Message}");
-                }
+                // Se encolan copias de los valores, no las entidades: el envío corre después de esta request.
+                string donorEmail = donor.Email;
+                string donorName = donor.Name;
+                string requesterName = bloodRequest.Requester.Name;
+                string address = bloodRequest.Address;
+                DateTime requestDate = bloodRequest.RequestDate;
+                int bloodRequestId = bloodRequest.Id;
+                string cancellationToken = appointment.CancellationToken!;
+
+                _emailQueue.Enqueue(emailService => emailService.SendReservationEmailAsync(
+                    donorEmail, donorName, requesterName, address, requestDate, bloodRequestId, cancellationToken));
 
                 return Result<AppointBloodRequestResponseDto>.Ok(response);
             }

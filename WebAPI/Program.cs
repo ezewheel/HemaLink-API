@@ -44,6 +44,9 @@ builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped<IModeratorService, ModeratorService>();
 builder.Services.AddScoped<IRequesterRepository, RequesterRepository>();
 builder.Services.AddHostedService<BloodRequestExpirationWorker>();
+builder.Services.AddSingleton<EmailQueue>();
+builder.Services.AddSingleton<IEmailQueue>(serviceProvider => serviceProvider.GetRequiredService<EmailQueue>());
+builder.Services.AddHostedService<EmailQueueWorker>();
 if (builder.Configuration.GetValue<bool>("DemoData:Enabled"))
 {
     builder.Services.AddHostedService<DemoDataSeeder>();
