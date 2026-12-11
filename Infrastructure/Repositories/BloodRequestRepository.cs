@@ -15,9 +15,10 @@ namespace Infrastructure.Repositories
 
         public async Task<List<BloodRequest>> GetActiveAsync()
         {
+            DateTime now = DateTime.UtcNow;
             return await _dbContext.Set<BloodRequest>()
                 .Include(br => br.Requester)
-                .Where(br => br.RequestStatus == RequestStatus.Open)
+                .Where(br => br.RequestStatus == RequestStatus.Open && br.RequestDate >= now)
                 .OrderBy(br => br.RequestDate)
                 .ToListAsync();
         }
@@ -40,9 +41,10 @@ namespace Infrastructure.Repositories
 
         public async Task<List<BloodRequest>> GetActiveByBloodTypeAsync(List<BloodType> bloodTypes)
         {
+            DateTime now = DateTime.UtcNow;
             return await _dbContext.Set<BloodRequest>()
                 .Include(br => br.Requester)
-                .Where(br => br.RequestStatus == RequestStatus.Open)
+                .Where(br => br.RequestStatus == RequestStatus.Open && br.RequestDate >= now)
                 .Where(br => br.BloodTypesNeeded!.Any(btn => bloodTypes.Contains(btn)) || br.BloodTypesNeeded!.Count() == 0)
                 .ToListAsync();
         }
@@ -55,7 +57,10 @@ namespace Infrastructure.Repositories
 
             if (statuses != null && statuses.Any())
             {
-                query = query.Where(br => statuses.Contains(br.RequestStatus));
+                // Mismo criterio que BloodRequest.GetCurrentStatus: una campaña abierta y pasada cuenta como vencida.
+                DateTime now = DateTime.UtcNow;
+                query = query.Where(br => statuses.Contains(
+                    br.RequestStatus == RequestStatus.Open && br.RequestDate < now ? RequestStatus.Expired : br.RequestStatus));
             }
 
             return await query

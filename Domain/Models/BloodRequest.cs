@@ -18,5 +18,12 @@ namespace Domain.Models
         public int RemainingUnits { get; set; }
         public RequestStatus RequestStatus { get; set; } = RequestStatus.Open;
         public List<Appointment> Appointments { get; set; } = new();
+
+        public bool IsPast(DateTime utcNow) => RequestDate < utcNow;
+
+        // RequestStatus puede estar atrasado: lo actualiza un proceso que corre cada varios minutos,
+        // y que no corre mientras la API está dormida. La fecha es la que manda.
+        public RequestStatus GetCurrentStatus(DateTime utcNow) =>
+            RequestStatus == RequestStatus.Open && IsPast(utcNow) ? RequestStatus.Expired : RequestStatus;
     }
 }

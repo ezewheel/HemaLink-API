@@ -64,6 +64,7 @@ namespace Application
             List<BloodRequest> bloodRequests = await _requestRepository
                 .GetByRequesterIdAsync(requesterId, statuses);
 
+            DateTime now = DateTime.UtcNow;
             List<BloodRequestResponseDto> response = bloodRequests.Select(br => new BloodRequestResponseDto
             {
                 RequestId = br.Id,
@@ -71,7 +72,7 @@ namespace Application
                 TargetUnits = br.TargetUnits,
                 BloodTypesNeeded = br.BloodTypesNeeded?.Select(bt => bt.ToString()).ToList(),
                 RemainingUnits = br.RemainingUnits,
-                RequestStatus = br.RequestStatus.ToString(),
+                RequestStatus = br.GetCurrentStatus(now).ToString(),
                 RequestDate = br.RequestDate,
                 Address = br.Address,
             }).ToList();
@@ -93,7 +94,7 @@ namespace Application
             BloodRequest? existingRequest = await _requestRepository.GetByIdWithRequesterAsync(requestId);
             if (existingRequest == null)
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
-            if (existingRequest.RequestStatus == RequestStatus.Cancelled || existingRequest.RequestStatus == RequestStatus.Expired)
+            if (existingRequest.RequestStatus is RequestStatus.Cancelled or RequestStatus.Expired || existingRequest.IsPast(DateTime.UtcNow))
                 return Result<BloodRequestResponseDto>.Fail("Cannot update a cancelled or expired blood request.");
             if (!bypassOwnerCheck && existingRequest.RequesterId != requesterId)
                 return Result<BloodRequestResponseDto>.Fail("Unauthorized to update this blood request.");
@@ -136,8 +137,8 @@ namespace Application
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
             if (!bypassOwnerCheck && existingRequest.RequesterId != requesterId)
                 return Result<BloodRequestResponseDto>.Fail("Unauthorized to delete this blood request.");
-            if (existingRequest.RequestStatus == RequestStatus.Cancelled || existingRequest.RequestStatus == RequestStatus.Expired)
-                return Result<BloodRequestResponseDto>.Fail("Blood request is already deleted.");
+            if (existingRequest.RequestStatus is RequestStatus.Cancelled or RequestStatus.Expired || existingRequest.IsPast(DateTime.UtcNow))
+                return Result<BloodRequestResponseDto>.Fail("Cannot cancel a cancelled or expired blood request.");
 
             existingRequest.RequestStatus = RequestStatus.Cancelled;
             BloodRequest updated = await _requestRepository.UpdateAsync(existingRequest);

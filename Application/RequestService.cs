@@ -83,7 +83,7 @@ namespace Application
             BloodRequest? bloodRequest = await _bloodRequestRepository.GetByIdWithRequesterAsync(appointBloodRequestDto.BloodRequestId);
 
             if (bloodRequest == null) return Result<AppointBloodRequestResponseDto>.Fail("Blood request not found.");
-            if (bloodRequest.RequestStatus != RequestStatus.Open) return Result<AppointBloodRequestResponseDto>.Fail("Blood request is not active.");
+            if (bloodRequest.GetCurrentStatus(DateTime.UtcNow) != RequestStatus.Open) return Result<AppointBloodRequestResponseDto>.Fail("Blood request is not active.");
             if (bloodRequest.RemainingUnits <= 0) return Result<AppointBloodRequestResponseDto>.Fail("No remaining units available.");
 
             if (donor.Id != 0)
@@ -141,7 +141,9 @@ namespace Application
             BloodRequest? bloodRequest = await _bloodRequestRepository.GetByIdWithDonorsAndRequesterAsync(requestId);
             if (bloodRequest == null)
                 return Result<bool>.Fail("Blood request not found.");
-            if (bloodRequest.RequestStatus != RequestStatus.Open && bloodRequest.RequestStatus != RequestStatus.Completed)
+            // Una campaña completa que ya pasó tampoco acepta cancelaciones: volvería a quedar abierta.
+            bool isActive = bloodRequest.RequestStatus is RequestStatus.Open or RequestStatus.Completed;
+            if (!isActive || bloodRequest.IsPast(DateTime.UtcNow))
                 return Result<bool>.Fail("Blood request is not active.");
 
             Appointment? appointment = bloodRequest.Appointments.FirstOrDefault(ap => ap.CancellationToken == cancellationToken);
