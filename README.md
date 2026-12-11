@@ -87,6 +87,16 @@ Otros endpoints útiles:
 
 Swagger está disponible en el entorno Development.
 
+#### Pruebas
+
+Las pruebas levantan la API en memoria contra el mismo PostgreSQL de desarrollo, en una base aparte (`HemaLinkTests`) que se borra y se vuelve a crear en cada corrida. Con la base levantada, desde la carpeta `HemaLink-API`:
+
+```bash
+dotnet test Tests/Tests.csproj
+```
+
+Cubren reservas, cancelaciones y ediciones simultáneas, campañas vencidas y permisos. En GitHub Actions corren antes de cada deploy: si alguna falla, no se despliega.
+
 #### Usuarios de prueba
 
 Las migraciones solo crean las tablas. Los datos demo (cuentas, hospitales, donantes, campañas y turnos) los carga la API al arrancar, cuando `DemoData:Enabled` es `true`. En Development está activado por defecto en `appsettings.Development.json`, y en producción se activa con la variable de entorno `DemoData__Enabled=true`.
