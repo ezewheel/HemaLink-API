@@ -110,14 +110,12 @@ namespace Application
             await _unitOfWork.SaveChangesAsync();
             await _unitOfWork.CommitAsync();
 
+            // Sin datos del donante: la reserva es anónima y el email puede ser de otra persona ya registrada.
             AppointBloodRequestResponseDto response = new AppointBloodRequestResponseDto
             {
                 BloodRequesterName = bloodRequest.Requester!.Name,
                 BloodRequestAdress = bloodRequest.Address,
-                RequestDate = bloodRequest.RequestDate,
-                DonorName = donor.Name,
-                DonorEmail = donor.Email,
-                DonorPhone = donor.Phone,
+                RequestDate = bloodRequest.RequestDate
             };
 
             // Se encolan copias de los valores, no las entidades: el envío corre después de esta request.
