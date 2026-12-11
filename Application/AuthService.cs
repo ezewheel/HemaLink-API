@@ -34,6 +34,7 @@ namespace Application
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
                 new Claim(ClaimTypes.Email, user.Email),
+                new Claim(JwtRegisteredClaimNames.Name, user.Name),
                 new Claim(ClaimTypes.Role, user is Staff s ? s.Role.ToString() : "Requester")
             };
 
