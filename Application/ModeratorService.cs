@@ -13,14 +13,14 @@ namespace Application
         private readonly IAccountRepository<Account> _accountRepository;
         private readonly IRequesterRepository _requesterRepository;
         private readonly IRequesterService _requesterService;
-        private readonly IEmailService _emailService;
+        private readonly IEmailQueue _emailQueue;
         private readonly IDonorRepository _donorRepository;
-        public ModeratorService(IRequesterRepository requesterRepository, IRequesterService requesterService, IAccountRepository<Account> accountRepository, IEmailService emailService, IDonorRepository donorRepository)
+        public ModeratorService(IRequesterRepository requesterRepository, IRequesterService requesterService, IAccountRepository<Account> accountRepository, IEmailQueue emailQueue, IDonorRepository donorRepository)
         {
             _requesterRepository = requesterRepository;
             _requesterService = requesterService;
             _accountRepository = accountRepository;
-            _emailService = emailService;
+            _emailQueue = emailQueue;
             _donorRepository = donorRepository;
         }
         public async Task<Result<RequesterResponseDto>> ValidateRequesterAsync(int requesterId, bool accept)
@@ -37,10 +37,12 @@ namespace Application
             requester.AdmissionStatus = accept ? AdmissionStatus.Accepted : AdmissionStatus.Rejected;
             await _requesterRepository.UpdateAsync(requester);
 
+            string requesterEmail = requester.Email;
+            string requesterName = requester.Name;
             if (accept)
-                await _emailService.SendAcceptingNotificationEmailAsync(requester);
+                _emailQueue.Enqueue(emailService => emailService.SendAcceptingNotificationEmailAsync(requesterEmail, requesterName));
             else
-                await _emailService.SendRejectingNotificationEmailAsync(requester);
+                _emailQueue.Enqueue(emailService => emailService.SendRejectingNotificationEmailAsync(requesterEmail, requesterName));
 
             var responseDto = new RequesterResponseDto
             {

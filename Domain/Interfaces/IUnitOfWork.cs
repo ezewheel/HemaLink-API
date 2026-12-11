@@ -2,9 +2,9 @@
 {
     public interface IUnitOfWork
     {
-        Task BeginTransactionAsync();
+        // Usar con "await using": al salir sin CommitAsync (por un return o una excepción) se hace rollback.
+        Task<IAsyncDisposable> BeginTransactionAsync();
         Task CommitAsync();
-        Task RollbackAsync();
         Task<int> SaveChangesAsync();
     }
 }

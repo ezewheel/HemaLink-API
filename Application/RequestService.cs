@@ -62,93 +62,87 @@ namespace Application
 
         public async Task<Result<AppointBloodRequestResponseDto>> AppointBloodRequestAsync(AppointBloodRequestRequestDto appointBloodRequestDto)
         {
-            await _unitOfWork.BeginTransactionAsync();
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
 
-            try
+            // Antes de buscar al donante: evita el sobrecupo y las reservas duplicadas por doble clic.
+            await _bloodRequestRepository.LockForUpdateAsync(appointBloodRequestDto.BloodRequestId);
+
+            Donor? donor = await _donorRepository.GetByEmailAsync(appointBloodRequestDto.DonorEmail);
+
+            if (donor == null)
             {
-                // Antes de buscar al donante: evita el sobrecupo y las reservas duplicadas por doble clic.
-                await _bloodRequestRepository.LockForUpdateAsync(appointBloodRequestDto.BloodRequestId);
-
-                Donor? donor = await _donorRepository.GetByEmailAsync(appointBloodRequestDto.DonorEmail);
-
-                if (donor == null)
+                donor = new Donor
                 {
-                    donor = new Donor
-                    {
-                        Name = appointBloodRequestDto.DonorName,
-                        Email = appointBloodRequestDto.DonorEmail,
-                        Phone = appointBloodRequestDto.DonorPhone
-                    };
-                    await _donorRepository.AddWithoutSavingAsync(donor);
-                }
-
-                BloodRequest? bloodRequest = await _bloodRequestRepository.GetByIdWithRequesterAsync(appointBloodRequestDto.BloodRequestId);
-
-                if (bloodRequest == null) return Result<AppointBloodRequestResponseDto>.Fail("Blood request not found.");
-                if (bloodRequest.RequestStatus != RequestStatus.Open) return Result<AppointBloodRequestResponseDto>.Fail("Blood request is not active.");
-                if (bloodRequest.RemainingUnits <= 0) return Result<AppointBloodRequestResponseDto>.Fail("No remaining units available.");
-
-                if (donor.Id != 0)
-                {
-                    bool alreadyExists = await _appointmentRepository.ExistsAsync(donor.Id, bloodRequest.Id);
-                    if (alreadyExists) return Result<AppointBloodRequestResponseDto>.Fail("You already appointed this request.");
-                }
-
-                bloodRequest.RemainingUnits--;
-                if (bloodRequest.RemainingUnits == 0) bloodRequest.RequestStatus = RequestStatus.Completed;
-
-                await _bloodRequestRepository.UpdateWithoutSavingAsync(bloodRequest);
-
-                byte[] bytes = RandomNumberGenerator.GetBytes(32);
-                Appointment appointment = new Appointment
-                {
-                    Donor = donor,
-                    BloodRequestId = bloodRequest.Id,
-                    CancellationToken = WebEncoders.Base64UrlEncode(bytes)
+                    Name = appointBloodRequestDto.DonorName,
+                    Email = appointBloodRequestDto.DonorEmail,
+                    Phone = appointBloodRequestDto.DonorPhone
                 };
-
-                await _appointmentRepository.AddWithoutSavingAsync(appointment);
-
-                await _unitOfWork.SaveChangesAsync();
-                await _unitOfWork.CommitAsync();
-
-                AppointBloodRequestResponseDto response = new AppointBloodRequestResponseDto
-                {
-                    BloodRequesterName = bloodRequest.Requester!.Name,
-                    BloodRequestAdress = bloodRequest.Address,
-                    RequestDate = bloodRequest.RequestDate,
-                    DonorName = donor.Name,
-                    DonorEmail = donor.Email,
-                    DonorPhone = donor.Phone,
-                };
-
-                // Se encolan copias de los valores, no las entidades: el envío corre después de esta request.
-                string donorEmail = donor.Email;
-                string donorName = donor.Name;
-                string requesterName = bloodRequest.Requester.Name;
-                string address = bloodRequest.Address;
-                DateTime requestDate = bloodRequest.RequestDate;
-                int bloodRequestId = bloodRequest.Id;
-                string cancellationToken = appointment.CancellationToken!;
-
-                _emailQueue.Enqueue(emailService => emailService.SendReservationEmailAsync(
-                    donorEmail, donorName, requesterName, address, requestDate, bloodRequestId, cancellationToken));
-
-                return Result<AppointBloodRequestResponseDto>.Ok(response);
+                await _donorRepository.AddWithoutSavingAsync(donor);
             }
-            catch (Exception)
+
+            BloodRequest? bloodRequest = await _bloodRequestRepository.GetByIdWithRequesterAsync(appointBloodRequestDto.BloodRequestId);
+
+            if (bloodRequest == null) return Result<AppointBloodRequestResponseDto>.Fail("Blood request not found.");
+            if (bloodRequest.GetCurrentStatus(DateTime.UtcNow) != RequestStatus.Open) return Result<AppointBloodRequestResponseDto>.Fail("Blood request is not active.");
+            if (bloodRequest.RemainingUnits <= 0) return Result<AppointBloodRequestResponseDto>.Fail("No remaining units available.");
+
+            if (donor.Id != 0)
             {
-                await _unitOfWork.RollbackAsync();
-                throw;
+                bool alreadyExists = await _appointmentRepository.ExistsAsync(donor.Id, bloodRequest.Id);
+                if (alreadyExists) return Result<AppointBloodRequestResponseDto>.Fail("You already appointed this request.");
             }
+
+            bloodRequest.RemainingUnits--;
+            if (bloodRequest.RemainingUnits == 0) bloodRequest.RequestStatus = RequestStatus.Completed;
+
+            await _bloodRequestRepository.UpdateWithoutSavingAsync(bloodRequest);
+
+            byte[] bytes = RandomNumberGenerator.GetBytes(32);
+            Appointment appointment = new Appointment
+            {
+                Donor = donor,
+                BloodRequestId = bloodRequest.Id,
+                CancellationToken = WebEncoders.Base64UrlEncode(bytes)
+            };
+
+            await _appointmentRepository.AddWithoutSavingAsync(appointment);
+
+            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.CommitAsync();
+
+            // Sin datos del donante: la reserva es anónima y el email puede ser de otra persona ya registrada.
+            AppointBloodRequestResponseDto response = new AppointBloodRequestResponseDto
+            {
+                BloodRequesterName = bloodRequest.Requester!.Name,
+                BloodRequestAdress = bloodRequest.Address,
+                RequestDate = bloodRequest.RequestDate
+            };
+
+            string donorEmail = donor.Email;
+            string donorName = donor.Name;
+            string requesterName = bloodRequest.Requester.Name;
+            string address = bloodRequest.Address;
+            DateTime requestDate = bloodRequest.RequestDate;
+            int bloodRequestId = bloodRequest.Id;
+            string cancellationToken = appointment.CancellationToken!;
+
+            _emailQueue.Enqueue(emailService => emailService.SendReservationEmailAsync(
+                donorEmail, donorName, requesterName, address, requestDate, bloodRequestId, cancellationToken));
+
+            return Result<AppointBloodRequestResponseDto>.Ok(response);
         }
 
         public async Task<Result<bool>> CancelAppointmentAsync(int requestId, string cancellationToken)
         {
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _bloodRequestRepository.LockForUpdateAsync(requestId);
+
             BloodRequest? bloodRequest = await _bloodRequestRepository.GetByIdWithDonorsAndRequesterAsync(requestId);
             if (bloodRequest == null)
                 return Result<bool>.Fail("Blood request not found.");
-            if (bloodRequest.RequestStatus != RequestStatus.Open && bloodRequest.RequestStatus != RequestStatus.Completed)
+            // Una campaña completa que ya pasó tampoco acepta cancelaciones: volvería a quedar abierta.
+            bool isActive = bloodRequest.RequestStatus is RequestStatus.Open or RequestStatus.Completed;
+            if (!isActive || bloodRequest.IsPast(DateTime.UtcNow))
                 return Result<bool>.Fail("Blood request is not active.");
 
             Appointment? appointment = bloodRequest.Appointments.FirstOrDefault(ap => ap.CancellationToken == cancellationToken);
@@ -164,6 +158,7 @@ namespace Application
 
             appointment.IsCancelled = true;
             await _bloodRequestRepository.UpdateAsync(bloodRequest);
+            await _unitOfWork.CommitAsync();
 
             return Result<bool>.Ok(true);
         }

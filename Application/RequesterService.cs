@@ -13,12 +13,14 @@ namespace Application
 
         private readonly IBloodRequestRepository _requestRepository;
         private readonly IRequesterRepository _requesterRepository;
-        private readonly IEmailService _emailService;
-        public RequesterService(IBloodRequestRepository requestRepository, IRequesterRepository requesterRepository, IEmailService emailService)
+        private readonly IEmailQueue _emailQueue;
+        private readonly IUnitOfWork _unitOfWork;
+        public RequesterService(IBloodRequestRepository requestRepository, IRequesterRepository requesterRepository, IEmailQueue emailQueue, IUnitOfWork unitOfWork)
         {
             _requestRepository = requestRepository;
             _requesterRepository = requesterRepository;
-            _emailService = emailService;
+            _emailQueue = emailQueue;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<Result<BloodRequestResponseDto>> AddBloodRequestAsync(BloodRequestRequestDto dto, int id)
@@ -27,6 +29,15 @@ namespace Application
                 return Result<BloodRequestResponseDto>.Fail("Target units must be greater than zero.");
             if (dto.RequestDate < DateTime.UtcNow)
                 return Result<BloodRequestResponseDto>.Fail("Request date cannot be in the past.");
+
+            // Con la cuenta bloqueada no se la puede borrar en el medio, y la campaña no queda sin dueño.
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _requesterRepository.LockForUpdateAsync(id);
+
+            Requester? requester = await _requesterRepository.GetAsync(id);
+            if (requester == null)
+                return Result<BloodRequestResponseDto>.Fail("Requester not found.");
+
             BloodRequest bloodRequest = new BloodRequest
             {
                 RequesterId = id,
@@ -39,13 +50,12 @@ namespace Application
             };
 
             BloodRequest created = await _requestRepository.AddAsync(bloodRequest);
-
-            Account requester = (await _requesterRepository.GetAsync(id))!;
+            await _unitOfWork.CommitAsync();
 
             BloodRequestResponseDto responseDto = new BloodRequestResponseDto
             {
                 RequestId = created.Id,
-                RequesterName = requester!.Name,
+                RequesterName = requester.Name,
                 BloodTypesNeeded = created.BloodTypesNeeded?.Select(bt => bt.ToString()).ToList(),
                 TargetUnits = created.TargetUnits,
                 RemainingUnits = created.RemainingUnits,
@@ -62,6 +72,7 @@ namespace Application
             List<BloodRequest> bloodRequests = await _requestRepository
                 .GetByRequesterIdAsync(requesterId, statuses);
 
+            DateTime now = DateTime.UtcNow;
             List<BloodRequestResponseDto> response = bloodRequests.Select(br => new BloodRequestResponseDto
             {
                 RequestId = br.Id,
@@ -69,7 +80,7 @@ namespace Application
                 TargetUnits = br.TargetUnits,
                 BloodTypesNeeded = br.BloodTypesNeeded?.Select(bt => bt.ToString()).ToList(),
                 RemainingUnits = br.RemainingUnits,
-                RequestStatus = br.RequestStatus.ToString(),
+                RequestStatus = br.GetCurrentStatus(now).ToString(),
                 RequestDate = br.RequestDate,
                 Address = br.Address,
             }).ToList();
@@ -84,10 +95,14 @@ namespace Application
                 return Result<BloodRequestResponseDto>.Fail("Target units must be greater than zero.");
             if (bloodRequest.RequestDate < DateTime.UtcNow)
                 return Result<BloodRequestResponseDto>.Fail("Request date cannot be in the past.");
+
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _requestRepository.LockForUpdateAsync(requestId);
+
             BloodRequest? existingRequest = await _requestRepository.GetByIdWithRequesterAsync(requestId);
             if (existingRequest == null)
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
-            if (existingRequest.RequestStatus == RequestStatus.Cancelled || existingRequest.RequestStatus == RequestStatus.Expired)
+            if (existingRequest.RequestStatus is RequestStatus.Cancelled or RequestStatus.Expired || existingRequest.IsPast(DateTime.UtcNow))
                 return Result<BloodRequestResponseDto>.Fail("Cannot update a cancelled or expired blood request.");
             if (!bypassOwnerCheck && existingRequest.RequesterId != requesterId)
                 return Result<BloodRequestResponseDto>.Fail("Unauthorized to update this blood request.");
@@ -105,6 +120,7 @@ namespace Application
             existingRequest.Address = bloodRequest.Address;
             existingRequest.RequestDate = bloodRequest.RequestDate;
             BloodRequest updated = await _requestRepository.UpdateAsync(existingRequest);
+            await _unitOfWork.CommitAsync();
             BloodRequestResponseDto responseDto = new BloodRequestResponseDto
             {
                 RequestId = updated.Id,
@@ -121,29 +137,22 @@ namespace Application
 
         public async Task<Result<BloodRequestResponseDto>> CancelBloodRequestAsync(int requestId, int? requesterId, bool bypassOwnerCheck = false)
         {
-            BloodRequest? existingRequest = await _requestRepository.GetByIdWithRequesterAsync(requestId);
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _requestRepository.LockForUpdateAsync(requestId);
+
+            BloodRequest? existingRequest = await _requestRepository.GetByIdWithDonorsAndRequesterAsync(requestId);
             if (existingRequest == null)
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
             if (!bypassOwnerCheck && existingRequest.RequesterId != requesterId)
                 return Result<BloodRequestResponseDto>.Fail("Unauthorized to delete this blood request.");
-            if (existingRequest.RequestStatus == RequestStatus.Cancelled || existingRequest.RequestStatus == RequestStatus.Expired)
-                return Result<BloodRequestResponseDto>.Fail("Blood request is already deleted.");
+            if (existingRequest.RequestStatus is RequestStatus.Cancelled or RequestStatus.Expired || existingRequest.IsPast(DateTime.UtcNow))
+                return Result<BloodRequestResponseDto>.Fail("Cannot cancel a cancelled or expired blood request.");
 
             existingRequest.RequestStatus = RequestStatus.Cancelled;
             BloodRequest updated = await _requestRepository.UpdateAsync(existingRequest);
+            await _unitOfWork.CommitAsync();
 
-            BloodRequest requestWithDonors = (await _requestRepository.GetByIdWithDonorsAndRequesterAsync(requestId))!;
-            var emailTasks = requestWithDonors.Appointments
-                .Where(a => !a.IsCancelled)
-                .Select(a => _emailService.SendCancellationEmailAsync(
-                    a.Donor.Email,
-                    a.Donor.Name,
-                    requestWithDonors.Requester.Name,
-                    requestWithDonors.Address,
-                    requestWithDonors.RequestDate))
-                .ToList();
-
-            await Task.WhenAll(emailTasks);
+            _emailQueue.EnqueueCancellationEmails(updated);
 
             BloodRequestResponseDto response = new BloodRequestResponseDto
             {

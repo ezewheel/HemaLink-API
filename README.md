@@ -62,6 +62,8 @@ dotnet user-secrets set "Email:SenderAddress" "DoNotReply@xxxx.azurecomm.net" --
 
 En producción se configuran como variables de entorno (`Email__ConnectionString` y `Email__SenderAddress`).
 
+Los correos salen en segundo plano, de a uno y sin pasar el límite de envíos de Azure (`Email:MaxPerMinute` y `Email:MaxPerHour`). Los valores por defecto son conservadores, para el dominio gestionado por Azure.
+
 Sin esta configuración, la API inicia normalmente, pero no se envían los correos de confirmación, cancelación o actualización de solicitudes.
 
 `Frontend:BaseUrl` es la URL del frontend que se usa en el enlace para cancelar un turno. En desarrollo apunta a `http://localhost:5173`.
@@ -84,6 +86,16 @@ Otros endpoints útiles:
 - Health check: http://localhost:5165/api/health
 
 Swagger está disponible en el entorno Development.
+
+#### Pruebas
+
+Las pruebas levantan la API en memoria contra el mismo PostgreSQL de desarrollo, en una base aparte (`HemaLinkTests`) que se borra y se vuelve a crear en cada corrida. Con la base levantada, desde la carpeta `HemaLink-API`:
+
+```bash
+dotnet test Tests/Tests.csproj
+```
+
+Cubren reservas, cancelaciones y ediciones simultáneas, campañas vencidas y permisos. En GitHub Actions corren antes de cada deploy: si alguna falla, no se despliega.
 
 #### Usuarios de prueba
 

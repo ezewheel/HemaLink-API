@@ -37,14 +37,19 @@ namespace Infrastructure.Repository
 
         public async Task<T> UpdateAsync(T entity)
         {
-            _dbContext.Set<T>().Update(entity);
+            await UpdateWithoutSavingAsync(entity);
             await _dbContext.SaveChangesAsync();
             return entity;
         }
 
+        // Si la entidad se leyó de la base, EF ya sabe qué campos cambiaron y guarda solo esos.
+        // Update() marcaría todos los campos, también los de sus relaciones, y podría pisar
+        // con datos viejos lo que guardó otra operación.
         public Task UpdateWithoutSavingAsync(T entity)
         {
-            _dbContext.Set<T>().Update(entity);
+            if (_dbContext.Entry(entity).State == EntityState.Detached)
+                _dbContext.Set<T>().Update(entity);
+
             return Task.CompletedTask;
         }
     }

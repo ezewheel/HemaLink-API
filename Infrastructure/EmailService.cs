@@ -1,7 +1,6 @@
 ﻿using Azure;
 using Azure.Communication.Email;
 using Domain.Interfaces;
-using Domain.Models;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using System.Net;
@@ -45,9 +44,11 @@ namespace Infrastructure.Services
                 _emailClient = new EmailClient(connectionString);
         }
 
+        public bool IsConfigured => _emailClient != null && !string.IsNullOrWhiteSpace(_senderAddress);
+
         private async Task<bool> SendEmailAsync(string toEmail, string subject, string htmlContent)
         {
-            if (_emailClient == null || string.IsNullOrWhiteSpace(_senderAddress))
+            if (!IsConfigured)
             {
                 _logger.LogWarning("Email is not configured (Email:ConnectionString / Email:SenderAddress). Skipping email to {ToEmail}.", toEmail);
                 return false;
@@ -58,10 +59,11 @@ namespace Infrastructure.Services
                 var message = new EmailMessage(_senderAddress, toEmail, new EmailContent(subject) { Html = htmlContent });
 
                 // WaitUntil.Started: vuelve cuando Azure acepta el envío, sin esperar la entrega.
-                await _emailClient.SendAsync(WaitUntil.Started, message);
+                await _emailClient!.SendAsync(WaitUntil.Started, message);
                 return true;
             }
-            catch (Exception ex)
+            // 429: se superó el límite de envíos de Azure. Se deja pasar para que EmailQueueWorker reintente más tarde.
+            catch (Exception ex) when (ex is not RequestFailedException { Status: (int)HttpStatusCode.TooManyRequests })
             {
                 _logger.LogError(ex, "Error sending email to {ToEmail}.", toEmail);
                 return false;
@@ -159,23 +161,23 @@ namespace Infrastructure.Services
             return await SendEmailAsync(toEmail, "Notificación sobre cancelación de donación", ApplyEmailLayout(body));
         }
 
-        public async Task<bool> SendAcceptingNotificationEmailAsync(Requester requester)
+        public async Task<bool> SendAcceptingNotificationEmailAsync(string toEmail, string requesterName)
         {
             var body = $@"
-                <p style='font-size: 16px;'><strong>{WebUtility.HtmlEncode(requester.Name)}</strong>,</p>
+                <p style='font-size: 16px;'><strong>{WebUtility.HtmlEncode(requesterName)}</strong>,</p>
 
                 <p style='font-size: 16px;'>Nos complace informarte que tu cuenta de HemaLink ha sido aceptada. Puedes iniciar sesión y comenzar a crear colectas de sangre.</p>
                 <p style='font-size: 16px;'>
                     Gracias por confiar en nosotros,<br>
                     Equipo de HemaLink
                 </p>";
-            return await SendEmailAsync(requester.Email, "Notificación de aceptación de solicitud", ApplyEmailLayout(body));
+            return await SendEmailAsync(toEmail, "Notificación de aceptación de solicitud", ApplyEmailLayout(body));
 
         }
-        public async Task<bool> SendRejectingNotificationEmailAsync(Requester requester)
+        public async Task<bool> SendRejectingNotificationEmailAsync(string toEmail, string requesterName)
         {
             var body = $@"
-                <p style='font-size: 16px;'><strong>{WebUtility.HtmlEncode(requester.Name)}</strong>,</p>
+                <p style='font-size: 16px;'><strong>{WebUtility.HtmlEncode(requesterName)}</strong>,</p>
 
                 <p style='font-size: 16px;'>Lamentamos informarte que tu cuenta de HemaLink ha sido rechazada.</p>
                 <p style='font-size: 16px;'>Si crees que se trata de un error, no dudes en contactarnos.</p>
@@ -183,7 +185,7 @@ namespace Infrastructure.Services
                     Gracias por confiar en nosotros,<br>
                     Equipo de HemaLink
                 </p>";
-            return await SendEmailAsync(requester.Email, "Notificación de rechazo de solicitud", ApplyEmailLayout(body));
+            return await SendEmailAsync(toEmail, "Notificación de rechazo de solicitud", ApplyEmailLayout(body));
         }
     }
 }

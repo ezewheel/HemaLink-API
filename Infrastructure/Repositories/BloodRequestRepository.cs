@@ -15,9 +15,10 @@ namespace Infrastructure.Repositories
 
         public async Task<List<BloodRequest>> GetActiveAsync()
         {
+            DateTime now = DateTime.UtcNow;
             return await _dbContext.Set<BloodRequest>()
                 .Include(br => br.Requester)
-                .Where(br => br.RequestStatus == RequestStatus.Open)
+                .Where(br => br.RequestStatus == RequestStatus.Open && br.RequestDate >= now)
                 .OrderBy(br => br.RequestDate)
                 .ToListAsync();
         }
@@ -40,9 +41,10 @@ namespace Infrastructure.Repositories
 
         public async Task<List<BloodRequest>> GetActiveByBloodTypeAsync(List<BloodType> bloodTypes)
         {
+            DateTime now = DateTime.UtcNow;
             return await _dbContext.Set<BloodRequest>()
                 .Include(br => br.Requester)
-                .Where(br => br.RequestStatus == RequestStatus.Open)
+                .Where(br => br.RequestStatus == RequestStatus.Open && br.RequestDate >= now)
                 .Where(br => br.BloodTypesNeeded!.Any(btn => bloodTypes.Contains(btn)) || br.BloodTypesNeeded!.Count() == 0)
                 .ToListAsync();
         }
@@ -55,7 +57,10 @@ namespace Infrastructure.Repositories
 
             if (statuses != null && statuses.Any())
             {
-                query = query.Where(br => statuses.Contains(br.RequestStatus));
+                // Mismo criterio que BloodRequest.GetCurrentStatus: una campaña abierta y pasada cuenta como vencida.
+                DateTime now = DateTime.UtcNow;
+                query = query.Where(br => statuses.Contains(
+                    br.RequestStatus == RequestStatus.Open && br.RequestDate < now ? RequestStatus.Expired : br.RequestStatus));
             }
 
             return await query
@@ -81,12 +86,29 @@ namespace Infrastructure.Repositories
                 .ExecuteUpdateAsync(setters => setters.SetProperty(br => br.RequestStatus, RequestStatus.Expired));
         }
 
-        // Bloquea la fila de la campaña hasta el fin de la transacción: las reservas de una misma
-        // campaña se hacen de a una, y cada una ve los cupos y donantes que guardó la anterior.
+        // Bloquea la fila de la campaña hasta el fin de la transacción: las operaciones sobre una misma
+        // campaña se hacen de a una. Hay que llamarlo antes de leer la campaña, para ver lo que guardó la anterior.
         public async Task LockForUpdateAsync(int id)
         {
             await _dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"SELECT 1 FROM \"BloodRequests\" WHERE \"Id\" = {id} FOR UPDATE");
+        }
+
+        // Bloquea las campañas de una entidad y devuelve las que todavía se pueden cancelar:
+        // abiertas o completas, y que no pasaron.
+        public async Task<List<BloodRequest>> LockUpcomingByRequesterAsync(int requesterId)
+        {
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"BloodRequests\" WHERE \"RequesterId\" = {requesterId} ORDER BY \"Id\" FOR UPDATE");
+
+            DateTime now = DateTime.UtcNow;
+            return await _dbContext.Set<BloodRequest>()
+                .Include(br => br.Appointments)
+                    .ThenInclude(a => a.Donor)
+                .Include(br => br.Requester)
+                .Where(br => br.RequesterId == requesterId && br.RequestDate >= now)
+                .Where(br => br.RequestStatus == RequestStatus.Open || br.RequestStatus == RequestStatus.Completed)
+                .ToListAsync();
         }
 
         public async Task<List<BloodRequest>> GetByStatusAsync(RequestStatus status)
