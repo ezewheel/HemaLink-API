@@ -13,9 +13,10 @@ namespace Infrastructure
             _dbContext = dbContext;
         }
 
-        public async Task BeginTransactionAsync()
+        public async Task<IAsyncDisposable> BeginTransactionAsync()
         {
             _transaction = await _dbContext.Database.BeginTransactionAsync();
+            return _transaction;
         }
 
         public async Task<int> SaveChangesAsync()
@@ -27,12 +28,6 @@ namespace Infrastructure
         {
             if (_transaction != null)
                 await _transaction.CommitAsync();
-        }
-
-        public async Task RollbackAsync()
-        {
-            if (_transaction != null)
-                await _transaction.RollbackAsync();
         }
     }
 }

@@ -14,11 +14,13 @@ namespace Application
         private readonly IBloodRequestRepository _requestRepository;
         private readonly IRequesterRepository _requesterRepository;
         private readonly IEmailService _emailService;
-        public RequesterService(IBloodRequestRepository requestRepository, IRequesterRepository requesterRepository, IEmailService emailService)
+        private readonly IUnitOfWork _unitOfWork;
+        public RequesterService(IBloodRequestRepository requestRepository, IRequesterRepository requesterRepository, IEmailService emailService, IUnitOfWork unitOfWork)
         {
             _requestRepository = requestRepository;
             _requesterRepository = requesterRepository;
             _emailService = emailService;
+            _unitOfWork = unitOfWork;
         }
 
         public async Task<Result<BloodRequestResponseDto>> AddBloodRequestAsync(BloodRequestRequestDto dto, int id)
@@ -84,6 +86,10 @@ namespace Application
                 return Result<BloodRequestResponseDto>.Fail("Target units must be greater than zero.");
             if (bloodRequest.RequestDate < DateTime.UtcNow)
                 return Result<BloodRequestResponseDto>.Fail("Request date cannot be in the past.");
+
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _requestRepository.LockForUpdateAsync(requestId);
+
             BloodRequest? existingRequest = await _requestRepository.GetByIdWithRequesterAsync(requestId);
             if (existingRequest == null)
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
@@ -105,6 +111,7 @@ namespace Application
             existingRequest.Address = bloodRequest.Address;
             existingRequest.RequestDate = bloodRequest.RequestDate;
             BloodRequest updated = await _requestRepository.UpdateAsync(existingRequest);
+            await _unitOfWork.CommitAsync();
             BloodRequestResponseDto responseDto = new BloodRequestResponseDto
             {
                 RequestId = updated.Id,
@@ -121,6 +128,9 @@ namespace Application
 
         public async Task<Result<BloodRequestResponseDto>> CancelBloodRequestAsync(int requestId, int? requesterId, bool bypassOwnerCheck = false)
         {
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _requestRepository.LockForUpdateAsync(requestId);
+
             BloodRequest? existingRequest = await _requestRepository.GetByIdWithRequesterAsync(requestId);
             if (existingRequest == null)
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
@@ -131,6 +141,7 @@ namespace Application
 
             existingRequest.RequestStatus = RequestStatus.Cancelled;
             BloodRequest updated = await _requestRepository.UpdateAsync(existingRequest);
+            await _unitOfWork.CommitAsync();
 
             BloodRequest requestWithDonors = (await _requestRepository.GetByIdWithDonorsAndRequesterAsync(requestId))!;
             var emailTasks = requestWithDonors.Appointments
