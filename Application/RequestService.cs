@@ -118,7 +118,6 @@ namespace Application
                 RequestDate = bloodRequest.RequestDate
             };
 
-            // Se encolan copias de los valores, no las entidades: el envío corre después de esta request.
             string donorEmail = donor.Email;
             string donorName = donor.Name;
             string requesterName = bloodRequest.Requester.Name;

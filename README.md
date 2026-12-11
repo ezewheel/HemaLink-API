@@ -62,6 +62,8 @@ dotnet user-secrets set "Email:SenderAddress" "DoNotReply@xxxx.azurecomm.net" --
 
 En producción se configuran como variables de entorno (`Email__ConnectionString` y `Email__SenderAddress`).
 
+Los correos salen en segundo plano, de a uno y sin pasar el límite de envíos de Azure (`Email:MaxPerMinute` y `Email:MaxPerHour`). Los valores por defecto son conservadores, para el dominio gestionado por Azure.
+
 Sin esta configuración, la API inicia normalmente, pero no se envían los correos de confirmación, cancelación o actualización de solicitudes.
 
 `Frontend:BaseUrl` es la URL del frontend que se usa en el enlace para cancelar un turno. En desarrollo apunta a `http://localhost:5173`.

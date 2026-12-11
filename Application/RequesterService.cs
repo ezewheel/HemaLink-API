@@ -13,13 +13,13 @@ namespace Application
 
         private readonly IBloodRequestRepository _requestRepository;
         private readonly IRequesterRepository _requesterRepository;
-        private readonly IEmailService _emailService;
+        private readonly IEmailQueue _emailQueue;
         private readonly IUnitOfWork _unitOfWork;
-        public RequesterService(IBloodRequestRepository requestRepository, IRequesterRepository requesterRepository, IEmailService emailService, IUnitOfWork unitOfWork)
+        public RequesterService(IBloodRequestRepository requestRepository, IRequesterRepository requesterRepository, IEmailQueue emailQueue, IUnitOfWork unitOfWork)
         {
             _requestRepository = requestRepository;
             _requesterRepository = requesterRepository;
-            _emailService = emailService;
+            _emailQueue = emailQueue;
             _unitOfWork = unitOfWork;
         }
 
@@ -132,7 +132,7 @@ namespace Application
             await using var transaction = await _unitOfWork.BeginTransactionAsync();
             await _requestRepository.LockForUpdateAsync(requestId);
 
-            BloodRequest? existingRequest = await _requestRepository.GetByIdWithRequesterAsync(requestId);
+            BloodRequest? existingRequest = await _requestRepository.GetByIdWithDonorsAndRequesterAsync(requestId);
             if (existingRequest == null)
                 return Result<BloodRequestResponseDto>.Fail("Blood request not found.");
             if (!bypassOwnerCheck && existingRequest.RequesterId != requesterId)
@@ -144,18 +144,7 @@ namespace Application
             BloodRequest updated = await _requestRepository.UpdateAsync(existingRequest);
             await _unitOfWork.CommitAsync();
 
-            BloodRequest requestWithDonors = (await _requestRepository.GetByIdWithDonorsAndRequesterAsync(requestId))!;
-            var emailTasks = requestWithDonors.Appointments
-                .Where(a => !a.IsCancelled)
-                .Select(a => _emailService.SendCancellationEmailAsync(
-                    a.Donor.Email,
-                    a.Donor.Name,
-                    requestWithDonors.Requester.Name,
-                    requestWithDonors.Address,
-                    requestWithDonors.RequestDate))
-                .ToList();
-
-            await Task.WhenAll(emailTasks);
+            _emailQueue.EnqueueCancellationEmails(updated);
 
             BloodRequestResponseDto response = new BloodRequestResponseDto
             {
