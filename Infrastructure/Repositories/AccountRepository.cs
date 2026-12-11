@@ -42,5 +42,11 @@ namespace Infrastructure.Repositories
                 .ToListAsync();
         }
 
+        // Bloquea la cuenta hasta el fin de la transacción. Hay que llamarlo antes de leerla.
+        public async Task LockForUpdateAsync(int id)
+        {
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"Accounts\" WHERE \"Id\" = {id} FOR UPDATE");
+        }
     }
 }

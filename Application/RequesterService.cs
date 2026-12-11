@@ -29,6 +29,15 @@ namespace Application
                 return Result<BloodRequestResponseDto>.Fail("Target units must be greater than zero.");
             if (dto.RequestDate < DateTime.UtcNow)
                 return Result<BloodRequestResponseDto>.Fail("Request date cannot be in the past.");
+
+            // Con la cuenta bloqueada no se la puede borrar en el medio, y la campaña no queda sin dueño.
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _requesterRepository.LockForUpdateAsync(id);
+
+            Requester? requester = await _requesterRepository.GetAsync(id);
+            if (requester == null)
+                return Result<BloodRequestResponseDto>.Fail("Requester not found.");
+
             BloodRequest bloodRequest = new BloodRequest
             {
                 RequesterId = id,
@@ -41,13 +50,12 @@ namespace Application
             };
 
             BloodRequest created = await _requestRepository.AddAsync(bloodRequest);
-
-            Account requester = (await _requesterRepository.GetAsync(id))!;
+            await _unitOfWork.CommitAsync();
 
             BloodRequestResponseDto responseDto = new BloodRequestResponseDto
             {
                 RequestId = created.Id,
-                RequesterName = requester!.Name,
+                RequesterName = requester.Name,
                 BloodTypesNeeded = created.BloodTypesNeeded?.Select(bt => bt.ToString()).ToList(),
                 TargetUnits = created.TargetUnits,
                 RemainingUnits = created.RemainingUnits,

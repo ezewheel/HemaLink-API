@@ -94,6 +94,23 @@ namespace Infrastructure.Repositories
                 $"SELECT 1 FROM \"BloodRequests\" WHERE \"Id\" = {id} FOR UPDATE");
         }
 
+        // Bloquea las campañas de una entidad y devuelve las que todavía se pueden cancelar:
+        // abiertas o completas, y que no pasaron.
+        public async Task<List<BloodRequest>> LockUpcomingByRequesterAsync(int requesterId)
+        {
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"BloodRequests\" WHERE \"RequesterId\" = {requesterId} ORDER BY \"Id\" FOR UPDATE");
+
+            DateTime now = DateTime.UtcNow;
+            return await _dbContext.Set<BloodRequest>()
+                .Include(br => br.Appointments)
+                    .ThenInclude(a => a.Donor)
+                .Include(br => br.Requester)
+                .Where(br => br.RequesterId == requesterId && br.RequestDate >= now)
+                .Where(br => br.RequestStatus == RequestStatus.Open || br.RequestStatus == RequestStatus.Completed)
+                .ToListAsync();
+        }
+
         public async Task<List<BloodRequest>> GetByStatusAsync(RequestStatus status)
         {
             return await _dbContext.Set<BloodRequest>()

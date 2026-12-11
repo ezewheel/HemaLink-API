@@ -1,6 +1,7 @@
 using Application.Interfaces;
 using Application.Models.Requests;
 using Application.Models.Responses;
+using Domain.Interfaces;
 using Domain.Interfaces.Repositories;
 using Domain.Models;
 using Domain.Models.Enums;
@@ -10,10 +11,16 @@ namespace Application
     public class AdminService : IAdminService
     {
         private readonly IAccountRepository<Account> _accountRepository;
+        private readonly IBloodRequestRepository _bloodRequestRepository;
+        private readonly IUnitOfWork _unitOfWork;
+        private readonly IEmailQueue _emailQueue;
 
-        public AdminService(IAccountRepository<Account> accountRepository)
+        public AdminService(IAccountRepository<Account> accountRepository, IBloodRequestRepository bloodRequestRepository, IUnitOfWork unitOfWork, IEmailQueue emailQueue)
         {
             _accountRepository = accountRepository;
+            _bloodRequestRepository = bloodRequestRepository;
+            _unitOfWork = unitOfWork;
+            _emailQueue = emailQueue;
         }
 
         public async Task<Result<AccountResponseDto>> RegisterModeratorAsync(ModeratorRegistrationRequestDto request)
@@ -128,13 +135,27 @@ namespace Application
             if (id == currentId)
                 return Result<bool>.Fail("You cannot delete your own account.");
 
-            Account? user = await _accountRepository.GetAsync(id);
+            await using var transaction = await _unitOfWork.BeginTransactionAsync();
+            await _accountRepository.LockForUpdateAsync(id);
 
+            Account? user = await _accountRepository.GetAsync(id);
             if (user == null)
                 return Result<bool>.Fail("User not found.");
 
             user.IsActive = false;
-            Account updatedUser = await _accountRepository.UpdateAsync(user);
+
+            List<BloodRequest> cancelledRequests = user is Requester
+                ? await _bloodRequestRepository.LockUpcomingByRequesterAsync(id)
+                : new List<BloodRequest>();
+
+            foreach (BloodRequest bloodRequest in cancelledRequests)
+                bloodRequest.RequestStatus = RequestStatus.Cancelled;
+
+            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.CommitAsync();
+
+            foreach (BloodRequest bloodRequest in cancelledRequests)
+                _emailQueue.EnqueueCancellationEmails(bloodRequest);
 
             return Result<bool>.Ok(true);
         }
