@@ -7,6 +7,7 @@ namespace Domain.Interfaces.Repositories
     {
         Task<T?> GetAsync(string email);
         Task<List<T>> GetAllAsync(Role role);
+        Task<bool> IsActiveAsync(int id, string email);
         Task LockForUpdateAsync(int id);
     }
 

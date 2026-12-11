@@ -9,11 +9,13 @@ using Infrastructure.BackgroundServices;
 using Infrastructure.DemoData;
 using Infrastructure.Repositories;
 using Infrastructure.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
 
@@ -97,6 +99,25 @@ builder.Services.AddAuthentication("Bearer")
             ValidIssuer = builder.Configuration["Authentication:Issuer"],
             ValidAudience = builder.Configuration["Authentication:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.ASCII.GetBytes(jwtSecretKey))
+        };
+
+        // El token dura una hora: si en ese tiempo se borra la cuenta, deja de servir.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var accountRepository = context.HttpContext.RequestServices
+                    .GetRequiredService<IAccountRepository<Account>>();
+
+                string? email = context.Principal?.FindFirstValue(ClaimTypes.Email);
+
+                if (!int.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out int accountId)
+                    || email == null
+                    || !await accountRepository.IsActiveAsync(accountId, email))
+                {
+                    context.Fail("The account is not active.");
+                }
+            }
         };
     }
 );
